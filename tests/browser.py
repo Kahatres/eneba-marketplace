@@ -1,9 +1,25 @@
 """Optional local smoke test against an isolated, seeded development server."""
 import os
 import uuid
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright
 
 base = "http://127.0.0.1:8080"
+
+
+def matches_store(url, sort=""):
+    """Match the selected filters regardless of URL parameter order."""
+    parts = urlsplit(url)
+    query = parse_qs(parts.query)
+    return (
+        parts.path == "/store"
+        and query.get("platform") == ["Steam"]
+        and query.get("region") == ["GLOBAL"]
+        and query.get("max") == ["10"]
+        and query.get("sort", [""]) == [sort]
+    )
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
     page = browser.new_page(viewport={"width": 390, "height": 844})
@@ -114,9 +130,9 @@ with sync_playwright() as playwright:
         page.locator('[name=region][value=GLOBAL]').check()
         page.locator('[name=max]').fill("10")
         page.get_by_text("Apply filters").click()
-        page.wait_for_url("**/store?**")
+        page.wait_for_url(matches_store)
         page.locator("select").select_option("low")
-        page.wait_for_url("**sort=low")
+        page.wait_for_url(lambda url: matches_store(url, sort="low"))
         page.locator(".card").first.wait_for()
         prices = [float(t[1:]) for t in page.locator(".card b").all_inner_texts()]
         assert len(prices) == 3 and sorted(prices) == prices and max(prices) <= 10
