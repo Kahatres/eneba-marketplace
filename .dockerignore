@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.sqlite*
+.env*
+*.log
+.DS_Store
+.git
+*.pem
+*.key
+*.sql
+*.dump
+*.tar.gz
+private-logs/
+deploy.pub

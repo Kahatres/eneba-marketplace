@@ -1,0 +1,127 @@
+name: Marketplace CI and CD
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: PHP, TypeScript, SQLite and release tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: none
+      - name: Validate source and deployment configuration
+        run: |
+          for f in api/*.php router.php; do php -l "$f"; done
+          shellcheck ops/*.sh
+          python3 tests/release.py
+          DOMAIN=example.org DB_PASSWORD=placeholder REVISION="$GITHUB_SHA" docker compose -f ops/compose.prod.yaml config -q
+          npm ci
+          npm run build
+      - name: Test REST API on SQLite
+        run: |
+          php api/setup.php
+          php -S 127.0.0.1:8080 -t dist router.php &
+          curl --retry 8 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8080/api/health
+          npm test
+  integration:
+    name: Docker, PostgreSQL and Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build once and test the release image
+        run: |
+          docker compose up -d --build
+          curl --retry 15 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:8080/api/health
+          npm test
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+          python tests/browser.py
+      - name: Package the exact tested image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.VPS_ENABLED == 'true'
+        run: |
+          docker save "eneba-marketplace:$REVISION" | gzip -1 > release.tar.gz
+          sha256sum release.tar.gz > release.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.VPS_ENABLED == 'true'
+        with:
+          name: marketplace-${{ github.sha }}
+          path: |
+            release.tar.gz
+            release.sha256
+          retention-days: 2
+          if-no-files-found: error
+      - if: failure()
+        run: docker compose logs --tail 80
+      - if: always()
+        run: docker compose down -v
+  deploy:
+    name: Deploy tested commit to VPS
+    needs: [checks, integration]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.VPS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: marketplace-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: marketplace-${{ github.sha }}
+      - name: Verify image archive and check main branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c release.sha256
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head_sha" == "$GITHUB_SHA" ]]; then echo "PUBLISH=yes" >> "$GITHUB_ENV"; fi
+      - name: Ship image over pinned SSH and verify public HTTPS
+        if: env.PUBLISH == 'yes'
+        env:
+          HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          DOMAIN: ${{ vars.VPS_DOMAIN }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$DOMAIN" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$KEY" > "$work/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$work/known_hosts"
+          unset KEY KNOWN_HOSTS
+          ssh -T -i "$work/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$work/known_hosts" -o ConnectTimeout=15 -o ServerAliveInterval=20 \
+            "$VPS_USER@$HOST" "deploy $GITHUB_SHA" < release.tar.gz
+          curl -fsS --max-time 12 --retry 3 "https://$DOMAIN/api/health" |
+            jq -e --arg sha "$GITHUB_SHA" '.status=="ok" and .revision==$sha'
+          curl -fsS --max-time 12 "https://$DOMAIN/api/home" | jq -e '.blocks | length > 0'

@@ -1,0 +1,126 @@
+"""Optional local smoke test against an isolated, seeded development server."""
+import os
+import uuid
+from playwright.sync_api import sync_playwright
+
+base = "http://127.0.0.1:8080"
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.set_default_timeout(5000)
+    page.goto(base)
+    for value in ["{bad", "null", "[{}]", "{}"]:
+        page.evaluate("v => localStorage.setItem('cart', v)", value)
+        page.goto(base + "/cart")
+        page.get_by_text("Your cart is empty").wait_for()
+    page.goto(base + "/product/1145360")
+    page.locator(".row button").first.click()
+    page.get_by_text("View cart").click()
+    page.get_by_text("Checkout", exact=True).click()
+    page.get_by_text("New here? Register").click()
+    page.fill("[name=email]", uuid.uuid4().hex + "@example.com")
+    page.fill("[name=password]", uuid.uuid4().hex)
+    page.click(".panel button")
+    page.get_by_text("Total €7.99").wait_for()
+    page.evaluate("""() => {
+        const cart = JSON.parse(localStorage.cart);
+        cart[0].cents = 1;
+        localStorage.cart = JSON.stringify(cart);
+    }""")
+    page.reload()
+    page.get_by_text("Pay €0.01", exact=False).click()
+    page.get_by_role("alert").wait_for()
+    page.get_by_text("Total €7.99").wait_for()
+    assert page.evaluate("async () => (await (await fetch('/api/orders')).json()).length") == 0
+    page.get_by_text("Pay €7.99", exact=False).click()
+    code = page.locator("code").inner_text()
+    assert code.startswith("DEMO-")
+    page.reload()
+    assert page.locator("code").inner_text() == code
+    page.get_by_text("Log out").click()
+    page.wait_for_selector(".hero")
+    assert page.evaluate("localStorage.cart") == "[]"
+    browser.close()
+    print("PASS: corrupt storage, sign-in, price refresh, confirmation, key, logout")
+
+    # New context for a two-tab checkout, then an account switch without a
+    # storage notification, as can happen if the session cookie changes.
+    browser = playwright.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
+    context = browser.new_context()
+    context.set_default_timeout(5000)
+    a, b = context.new_page(), context.new_page()
+
+    def register():
+        response = context.request.post(base + "/api/register", headers={"X-Market": "1"},
+            data={"email": uuid.uuid4().hex + "@example.com", "password": uuid.uuid4().hex})
+        assert response.ok
+        return response.json()
+
+    first = register()
+    for tab, product in [(a, 1145360), (b, 413150)]:
+        tab.goto(f"{base}/product/{product}")
+        tab.locator(".row button").first.wait_for()
+    for tab in (a, b):
+        tab.locator(".row button").first.click()
+        tab.get_by_text("View cart").wait_for()
+    for tab in (a, b):
+        tab.get_by_label("Cart 2", exact=True).wait_for()
+        tab.goto(base + "/checkout")
+        tab.get_by_text(first, exact=True).wait_for()
+        assert tab.locator(".row").count() == 2
+    a.locator('button:has-text("Pay")').click()
+    a.locator("code").first.wait_for()
+    b.get_by_text("Your cart is empty").wait_for()
+    receipts = context.request.get(base + "/api/orders").json()
+    assert len(receipts) == 2 and len({r["id"] for r in receipts}) == 1
+    b.goto(base + "/product/1145360")
+    b.locator(".row button").first.click()
+    b.get_by_text("View cart").wait_for()
+    b.goto(base + "/checkout")
+    b.get_by_text(first, exact=True).wait_for()
+    second = register()
+    assert first != second
+    b.locator('button:has-text("Pay")').click()
+    assert "account changed" in b.get_by_role("alert").inner_text()
+    assert context.request.get(base + "/api/orders").json() == []
+    browser.close()
+    print("PASS: cross-tab edits, single order, stale account rejection")
+
+    browser = playwright.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
+    for width in [390, 1380]:
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        page.set_default_timeout(5000)
+        page.goto(base)
+        page.get_by_label("Show Elden Ring", exact=True).click()
+        assert page.locator(".hero h1").inner_text() == "Elden Ring"
+        page.get_by_label("Save Elden Ring", exact=True).click()
+        page.get_by_label("Saved games", exact=True).click()
+        page.locator(".card").wait_for()
+        assert page.locator(".card").count() == 1
+        page.get_by_label("Unsave Elden Ring", exact=True).click()
+        page.get_by_text("Explore games").wait_for()
+        search = page.locator('input[name=q]')
+        search.fill("elden rng")
+        page.locator(".results img").first.wait_for()
+        search.press("ArrowDown")
+        search.press("Enter")
+        page.locator(".lowest").wait_for()
+        assert "Elden Ring" in page.locator("h1").inner_text()
+        page.goto(base + "/store")
+        page.locator(".card").first.wait_for()
+        if width < 720:
+            page.locator(".toggle").click()
+        page.locator('[name=platform][value=Steam]').check()
+        page.locator('[name=region][value=GLOBAL]').check()
+        page.locator('[name=max]').fill("10")
+        page.get_by_text("Apply filters").click()
+        page.wait_for_url("**/store?**")
+        page.locator("select").select_option("low")
+        page.wait_for_url("**sort=low")
+        page.locator(".card").first.wait_for()
+        prices = [float(t[1:]) for t in page.locator(".card b").all_inner_texts()]
+        assert len(prices) == 3 and sorted(prices) == prices and max(prices) <= 10
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.close()
+    browser.close()
+    print("PASS: featured games, wishlist, live search, combined filters and sort")
