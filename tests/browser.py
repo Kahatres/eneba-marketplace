@@ -24,6 +24,13 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.set_default_timeout(5000)
+    for route, heading in [("/this-page-does-not-exist", "Page not found"),
+                           ("/product/999999", "Product not found")]:
+        assert page.goto(base + route).status == 404
+        page.get_by_role("heading", name=heading).wait_for()
+        assert page.get_by_text("Try again").count() == 0
+        page.get_by_role("link", name="Back to store").click()
+        page.locator(".card").first.wait_for()
     page.goto(base)
     for value in ["{bad", "null", "[{}]", "{}"]:
         page.evaluate("v => localStorage.setItem('cart', v)", value)
@@ -44,7 +51,9 @@ with sync_playwright() as playwright:
         localStorage.cart = JSON.stringify(cart);
     }""")
     page.reload()
-    page.get_by_text("Pay €0.01", exact=False).click()
+    with page.expect_response("**/api/checkout") as attempt:
+        page.get_by_text("Pay €0.01", exact=False).click()
+    assert attempt.value.status == 409
     page.get_by_role("alert").wait_for()
     page.get_by_text("Total €7.99").wait_for()
     assert page.evaluate("async () => (await (await fetch('/api/orders')).json()).length") == 0
@@ -107,6 +116,11 @@ with sync_playwright() as playwright:
         page = browser.new_page(viewport={"width": width, "height": 900})
         page.set_default_timeout(5000)
         page.goto(base)
+        for label in ["My orders", "Global keys"]:
+            link = page.get_by_role("link", name=label, exact=True)
+            link.wait_for()
+            box = link.bounding_box()
+            assert box and 0 <= box["x"] <= width - box["width"] + 1
         page.get_by_label("Show Elden Ring", exact=True).click()
         assert page.locator(".hero h1").inner_text() == "Elden Ring"
         page.get_by_label("Save Elden Ring", exact=True).click()
@@ -122,6 +136,10 @@ with sync_playwright() as playwright:
         search.press("Enter")
         page.locator(".lowest").wait_for()
         assert "Elden Ring" in page.locator("h1").inner_text()
+        page.wait_for_function("document.title.includes('Elden Ring')")
+        page.locator(".crumb a").last.click()
+        page.locator(".card").first.wait_for()
+        assert "genre=RPG" in page.url and "RPG" in page.locator("h1").inner_text()
         page.goto(base + "/store")
         page.locator(".card").first.wait_for()
         if width < 720:
@@ -134,6 +152,7 @@ with sync_playwright() as playwright:
         page.locator("select").select_option("low")
         page.wait_for_url(lambda url: matches_store(url, sort="low"))
         page.locator(".card").first.wait_for()
+        assert "GLOBAL" in page.locator("h1").inner_text()
         prices = [float(t[1:]) for t in page.locator(".card b").all_inner_texts()]
         assert len(prices) == 3 and sorted(prices) == prices and max(prices) <= 10
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

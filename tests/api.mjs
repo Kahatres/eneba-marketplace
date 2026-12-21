@@ -96,7 +96,7 @@ test("protected checkout, rollback, retries and ownership", async () => {
   await a("login", { email: [] }, 400);
   await a("checkout", { ...purchase, ids: [10915000, 0] }, 409);
   assert.deepEqual(await a("orders"), []);
-  const order = await a("checkout", purchase);
+  const order = await a("checkout", { ...purchase, cents: 1, prices: [1, 1] });
   await a("checkout", { ...purchase, ids: [11453600], total: 799 }, 409);
   await a("checkout", { ...purchase, total: 1 }, 409);
   assert.deepEqual(
@@ -106,6 +106,10 @@ test("protected checkout, rollback, retries and ownership", async () => {
   assert.deepEqual(await a("checkout", purchase), order);
   const items = await a("orders");
   assert.equal(items.length, 2);
+  assert.deepEqual(
+    items.map((i) => i.cents).sort((a, b) => a - b),
+    [799, 1899],
+  );
   assert.ok(items[0].code !== items[1].code);
   await a("logout", {});
   await a("orders", undefined, 401);
@@ -116,4 +120,37 @@ test("protected checkout, rollback, retries and ownership", async () => {
     (await a("orders")).map((i) => i.code).sort(),
     items.map((i) => i.code).sort(),
   );
+});
+
+test("unknown routes do not challenge guests", async () => {
+  const request = client();
+  await request("nonexistent", undefined, 404);
+  await request("nonexistent", {}, 404);
+  await request("product/999999", undefined, 404);
+  await request("orders", undefined, 401);
+});
+
+test("store query contract and seeded search examples", async () => {
+  const get = client();
+  await get("store?sort=drop", undefined, 400);
+  const games = async (query) => (await get("store?" + query)).games;
+  const all = await games("sort=relevance");
+  assert.equal(all.length, 12);
+  for (const [q, title] of [
+    ["eldn rng", "Elden Ring"],
+    ["cyberpnuk", "Cyberpunk 2077"],
+    ["red ded", "Red Dead Redemption 2"],
+  ]) {
+    assert.equal((await games("q=" + encodeURIComponent(q)))[0]?.title, title);
+  }
+  assert.deepEqual(await games("q=%25"), []);
+  const rpg = await games("genre=RPG");
+  assert.ok(rpg.length && rpg.every((g) => g.genre === "RPG"));
+  for (const [sort, compare] of [
+    ["low", (a, b) => a.price - b.price],
+    ["high", (a, b) => b.price - a.price],
+    ["title", (a, b) => a.title.localeCompare(b.title, "en")],
+  ]) {
+    assert.deepEqual(await games("sort=" + sort), [...all].sort(compare));
+  }
 });

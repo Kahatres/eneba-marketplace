@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   ShoppingCart,
@@ -12,6 +12,27 @@ import {
 } from "lucide-react";
 import { Game, Offer, Line, money, useData } from "./api";
 import { Save } from "./discovery";
+export function NotFound({ product = false }: { product?: boolean }) {
+  const title = product ? "Product not found" : "Page not found";
+  useEffect(() => {
+    document.title = title + " • Eneba";
+  }, [title]);
+  return (
+    <section className="missing">
+      <strong>404</strong>
+      <h1>{title}</h1>
+      <p>
+        {product
+          ? "This game is unavailable. Explore other offers in the store."
+          : "Check the address or browse the games in our store."}
+      </p>
+      <a className="primary" href="/store">
+        Back to store <ArrowRight size={18} />
+      </a>
+    </section>
+  );
+}
+
 export function Loading({ error }: { error: string }) {
   return (
     <p role="status">
@@ -36,10 +57,12 @@ function Grid({ games }: { games: Game[] }) {
               </strong>
               <small>{g.region}</small>
               <div>
-                From <s>{money(g.retail)}</s>{" "}
+                <s>{money(g.retail)}</s>{" "}
                 <em>−{Math.round(100 * (1 - g.price / g.retail))}%</em>
               </div>
-              <b>{money(g.price)}</b>
+              <div className="current-price">
+                From <b>{money(g.price)}</b>
+              </div>
             </div>
           </a>
         </article>
@@ -129,7 +152,18 @@ export function Store({ saved }: { saved?: number[] }) {
     regions: string[];
   }>("store" + location.search);
   const params = new URLSearchParams(location.search);
-  const q = params.get("q") || "";
+  const q = params.get("q")?.trim();
+  const genre = params.get("genre");
+  const heading =
+    [
+      q && `Results for “${q}”`,
+      params.get("platform"),
+      params.get("region"),
+      genre,
+      params.get("max") && `Up to €${params.get("max")}`,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "All games";
   if (!data) return <Loading error={error} />;
   if (saved) {
     const games = data.games.filter((g) => saved.includes(g.id));
@@ -174,7 +208,8 @@ export function Store({ saved }: { saved?: number[] }) {
             </strong>
             <a href="/store">Reset</a>
           </div>
-          <input type="hidden" name="q" value={q} />
+          <input type="hidden" name="q" value={q || ""} />
+          {genre && <input type="hidden" name="genre" value={genre} />}
           {(["platform", "region"] as const).map((key) => (
             <fieldset key={key}>
               <legend>{key}</legend>
@@ -209,8 +244,7 @@ export function Store({ saved }: { saved?: number[] }) {
         <div className="list">
           <div className="between">
             <h1>
-              {q ? "Results for “" + q + "”" : "All games"}{" "}
-              <span>({data.games.length})</span>
+              {heading} <span>({data.games.length})</span>
             </h1>
             <select
               aria-label="Sort by"
@@ -222,6 +256,7 @@ export function Store({ saved }: { saved?: number[] }) {
               <option value="">Relevance</option>
               <option value="low">Price ↑</option>
               <option value="high">Price ↓</option>
+              <option value="title">Title A–Z</option>
             </select>
           </div>
           {data.games.length ? (
@@ -243,16 +278,25 @@ export function Product({
   cart: Line[];
   add: (line: Line) => void;
 }) {
-  const { data: g, error } = useData<Omit<Game, "price"> & { offers: Offer[] }>(
+  const {
+    data: g,
+    error,
+    status,
+  } = useData<Omit<Game, "price"> & { offers: Offer[] }>(
     location.pathname.slice(1),
   );
   const [added, setAdded] = useState("");
+  useEffect(() => {
+    if (g) document.title = g.title + " • Eneba";
+  }, [g]);
+  if (status === 404) return <NotFound product />;
   if (!g) return <Loading error={error} />;
   return (
     <>
       <p className="crumb">
         <a href="/">Home</a> <ChevronRight size={14} />{" "}
-        <a href="/store">Store</a> <ChevronRight size={14} /> {g.genre}
+        <a href="/store">Store</a> <ChevronRight size={14} />{" "}
+        <a href={"/store?genre=" + encodeURIComponent(g.genre)}>{g.genre}</a>
       </p>
       <div className="product">
         <div className="productArt">

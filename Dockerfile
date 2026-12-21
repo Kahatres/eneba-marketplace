@@ -14,8 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev \
     && a2enmod rewrite
 COPY --from=build /app/dist/ /var/www/html/
 COPY api/ /var/www/api/
-RUN echo '<?php require "/var/www/api/index.php";' > /var/www/html/entry.php \
-    && printf '%s\n' 'RewriteEngine On' 'RewriteRule ^api/ entry.php [END]' 'RewriteCond %{REQUEST_FILENAME} !-f' 'RewriteRule ^ index.html [END]' > /var/www/html/.htaccess
+COPY router.php /var/www/router.php
+RUN mkdir /var/www/dist && mv /var/www/html/index.html /var/www/dist/index.html \
+    && echo '<?php require "/var/www/router.php";' > /var/www/html/entry.php \
+    && printf '%s\n' 'RewriteEngine On' 'RewriteRule ^$ entry.php [END]' 'RewriteCond %{REQUEST_FILENAME} !-f' 'RewriteRule ^ entry.php [END]' > /var/www/html/.htaccess
 ARG REVISION=local
 LABEL org.opencontainers.image.revision=$REVISION
 ENV APP_REVISION=$REVISION APP_ENV=production

@@ -846,13 +846,18 @@ fieldset {
   .filters {
     align-items: center;
   }
-  nav a[href*="GLOBAL"],
-  nav a[href="/orders"] {
-    display: none;
+  nav .wrap a[href="/orders"] {
+    order: -1;
+  }
+  nav .wrap a {
+    flex-shrink: 0;
   }
   nav .wrap {
-    justify-content: space-between;
-    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 16px;
+    height: auto;
+    padding-block: 10px;
   }
   .hero small {
     text-shadow: 0 1px 5px #1f0a4d;
@@ -862,4 +867,34 @@ fieldset {
   nav .wrap {
     font-size: 11px;
   }
+}
+.info .current-price {
+  margin-top: 0;
+  padding-top: 4px;
+  color: white;
+}
+.info .current-price b {
+  font-size: 19px;
+}
+.list h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.missing {
+  margin: 6vh auto;
+  max-width: 540px;
+  padding: 48px 24px;
+  background: #26104c;
+  text-align: center;
+}
+.missing strong {
+  color: #ffcd00;
+  font-size: clamp(56px, 12vw, 96px);
+}
+.missing p {
+  margin: 16px 0 28px;
+  line-height: 1.6;
+}
+.missing .primary {
+  display: inline-flex;
 }

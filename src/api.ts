@@ -18,6 +18,14 @@ export type Receipt = Omit<Line, "id"> & {
   code: string;
 };
 export const money = (cents: number) => "€" + (cents / 100).toFixed(2);
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 export class PriceChange extends Error {
   constructor(
     message: string,
@@ -42,11 +50,12 @@ export async function api<T>(url: string, body?: object): Promise<T> {
   });
   if (response.status === 409 && data.prices)
     throw new PriceChange(data.error, data.prices);
-  if (!response.ok) throw Error(data.error);
+  if (!response.ok) throw new HttpError(response.status, data.error);
   return data;
 }
 export function useData<T>(path: string) {
   const [data, set] = useState<T>();
+  const [status, setStatus] = useState<number>();
   const [error, fail] = useState("");
   useEffect(() => {
     let live = true;
@@ -55,11 +64,13 @@ export function useData<T>(path: string) {
         if (live) set(value);
       })
       .catch((e) => {
-        if (live) fail(e.message);
+        if (!live) return;
+        if (e instanceof HttpError) setStatus(e.status);
+        fail(e.message);
       });
     return () => {
       live = false;
     };
   }, [path]);
-  return { data, error };
+  return { data, error, status };
 }

@@ -31,10 +31,10 @@ if ($method === "GET") {
         // Check real catalog readiness without opening a session or exposing credentials.
         $ready = $db->query("SELECT 1 FROM products p JOIN offers o ON o.product=p.id LIMIT 1")->fetchColumn();
         if (!$ready) fail("Catalog unavailable",503);
-        reply(["status"=>"ok","revision"=>getenv("APP_REVISION") ?: "local"]);
+        reply(["status"=>"ok","revision"=>getenv("RENDER_GIT_COMMIT") ?: getenv("APP_REVISION") ?: "local"]);
     }
     if ($path === "/api/store") {
-        foreach (["q", "platform", "region", "sort", "max"] as $field) {
+        foreach (["q", "platform", "region", "genre", "sort", "max"] as $field) {
             if (isset($_GET[$field]) && !is_string($_GET[$field])) {
                 fail("Invalid filter.");
             }
@@ -44,6 +44,9 @@ if ($method === "GET") {
             !preg_match('/^\d+(?:\.\d{1,2})?$/D', $_GET["max"])
         ) {
             fail("Invalid max price.");
+        }
+        if (!in_array($_GET["sort"] ?? "", ["", "relevance", "low", "high", "title"], true)) {
+            fail("Invalid sort.");
         }
         $all = catalog($db);
         reply([
@@ -83,6 +86,9 @@ if ($method === "GET") {
         ]);
     }
     if (preg_match('~^/api/product/(\d+)$~', $path, $m)) {
+        if (strlen($m[1]) > 10 || (int)$m[1] > 2147483647) {
+            fail("Product not found", 404);
+        }
         $game = query($db, "SELECT * FROM products WHERE id=?", [
             $m[1],
         ])->fetch();
@@ -97,6 +103,14 @@ if ($method === "GET") {
         )->fetchAll();
         reply($game);
     }
+}
+// Only known session endpoints should challenge guests or require a CSRF header.
+$sessionRoutes = [
+    "GET" => ["/api/me", "/api/orders"],
+    "POST" => ["/api/login", "/api/register", "/api/logout", "/api/checkout"],
+];
+if (!in_array($path, $sessionRoutes[$method] ?? [], true)) {
+    fail("Unknown route", 404);
 }
 session_start([
     "cookie_httponly" => true,

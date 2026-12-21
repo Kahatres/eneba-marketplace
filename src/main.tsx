@@ -9,7 +9,7 @@ import {
   Globe2,
   Percent,
 } from "lucide-react";
-import { Home, Product, Store, Loading } from "./catalog";
+import { Home, Product, Store, Loading, NotFound } from "./catalog";
 import { Auth, Cart, Orders } from "./account";
 import { api, Line, useData } from "./api";
 import "@fontsource/montserrat/latin-500.css";
@@ -19,6 +19,18 @@ import "./style.css";
 
 const path = location.pathname;
 import { loadCart, writeCart, withCartLock, notifySessionChange } from "./cart";
+const titles: Record<string, string> = {
+  "/": "Marketplace",
+  "/store": "Store",
+  "/saved": "Saved games",
+  "/cart": "Shopping cart",
+  "/login": "Log in",
+  "/register": "Register",
+  "/checkout": "Checkout",
+  "/orders": "My orders",
+};
+document.title = (titles[path] || "Marketplace") + " • Eneba";
+
 function App() {
   const { data: email, error } = useData<string | null>("me");
   const saved = useSaved();
@@ -43,7 +55,7 @@ function App() {
     if (path === "/") return <Home />;
     if (path === "/store" || path === "/saved")
       return <Store saved={path === "/saved" ? saved : undefined} />;
-    if (path.startsWith("/product/"))
+    if (/^\/product\/[0-9]+$/.test(path))
       return (
         <Product
           cart={cart}
@@ -65,6 +77,8 @@ function App() {
           }
         />
       );
+    if (!["/login", "/register", "/orders", "/checkout"].includes(path))
+      return <NotFound />;
     if (email === undefined) return <Loading error={error} />;
     if (!email)
       return (

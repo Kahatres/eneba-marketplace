@@ -51,8 +51,8 @@ function search(array $games, array $filters): array
     );
     $matches = [];
     foreach ($games as $g) {
-        foreach (["region", "platform"] as $key) {
-            if (!empty($filters[$key]) && $filters[$key] !== $g[$key]) {
+        foreach (["region", "platform", "genre"] as $key) {
+            if (($filters[$key] ?? "") !== "" && $filters[$key] !== $g[$key]) {
                 continue 2;
             }
         }
@@ -86,6 +86,7 @@ function search(array $games, array $filters): array
     usort(
         $matches,
         fn($a, $b) => match ($filters["sort"] ?? "") {
+            "title" => strcasecmp($a[1]["title"], $b[1]["title"]),
             "low" => $a[1]["price"] <=> $b[1]["price"],
             "high" => $b[1]["price"] <=> $a[1]["price"],
             default => $a[0] <=> $b[0],

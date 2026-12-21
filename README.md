@@ -2,6 +2,21 @@
 
 Unofficial Eneba internship exercise. Browse 12 titles, compare three sellers per title and complete a simulated purchase. Prices, popularity, ratings and sellers are fixtures. No payment details are requested. Keys beginning with DEMO cannot be redeemed.
 
+[Live demo](https://eneba-marketplace-demo-46a3.onrender.com) · [Architecture decisions](DECISIONS.md) · [Running revision](https://eneba-marketplace-demo-46a3.onrender.com/api/health)
+
+## Search checks
+
+Try these in the store search box against the 12 seeded games.
+
+| Input | Expected first match |
+| --- | --- |
+| `eldn rng` | Elden Ring |
+| `cyberpnuk` | Cyberpunk 2077 |
+| `red ded` | Red Dead Redemption 2 |
+| `%` | No results (use `q=%25` in a URL) |
+
+Search has no acronym or alias dictionary. Minecraft and Grand Theft Auto are outside the seeded catalog.
+
 ## Run locally
 
 With Docker Desktop running, execute `docker compose up --build` from the directory containing compose.yaml. Open http://127.0.0.1:8080. The database lives in a local named volume. Use `docker compose down` to stop. The Compose credentials are for an isolated local database only.
@@ -35,7 +50,7 @@ Type two or more characters for up to five suggestions. The client waits 220 ms 
 The same origin serves a React + TypeScript build and a PHP JSON API. Page navigation uses normal links and query parameters so filtered pages can be shared. No cross-origin session setup is required.
 
 - GET /api/home assembles five featured slides from banners and offers, best sellers from a seeded popularity ranking and deals from current minimum prices. The frontend renders blocks in response order. These are separate database queries within one service. The popularity numbers are illustrative.
-- GET /api/store accepts q, platform, region, max and sort (low/high). A normalized exact match outranks a prefix, substring and approximate substring. Short queries below four characters require a literal match. A sliding window allows one edit at four to six characters and two thereafter. See api/catalog.php. This is a linear scan across products with multiple distance computations per title. At larger scale use indexed PostgreSQL trigram search, pagination and SQL filtering.
+- GET /api/store accepts q, platform, region, genre, max and sort. PHP ranks by relevance by default (empty or relevance), price (low/high) or title (title). Unsupported sort values return HTTP 400. A normalized exact match outranks a prefix, substring and approximate substring. Short queries below four characters require a literal match. A sliding window allows one edit at four to six characters and two thereafter. See api/catalog.php. This is a linear scan across products with multiple distance computations per title. At larger scale use indexed PostgreSQL trigram search, pagination and SQL filtering.
 - GET /api/product/{id} joins offers with sellers. A product describes a specific platform and region. Each offer has a seller and integer euro cents. The cart holds one copy per offer in browser storage, retained during sign-in and cleared on explicit logout. It contains no keys or credentials.
 - POST /api/register, /api/login and /api/logout manage PHP sessions. GET /api/me returns the current email or null. Passwords are hashed. Mutations require X-Market: 1 and use same-origin requests. Session cookies are HttpOnly, SameSite=Lax and Secure in production.
 - POST /api/checkout accepts offer IDs, expected cents, a retry token and expectedEmail. The session determines the buyer. A different or missing displayed email triggers HTTP 409. The server verifies prices from the database, generates mock keys and writes the order and items in one transaction. A unique buyer/token constraint allows retries. The server compares sorted offer IDs and the expected total with the original receipt before returning the order. Reusing the token with different data returns HTTP 409. A stale total on a new purchase returns current prices for explicit reconfirmation. Clients must use a fresh token for a changed cart. GET /api/orders scopes items to the session owner. Purchased prices and codes are persisted, while seller names and titles come from the catalog.
@@ -61,7 +76,7 @@ The changed-cart replay test reproduced HTTP 200 on the initial implementation. 
 
 The optional mobile smoke test runs with Python and Playwright installed against a local seeded server. Run `python -m playwright install chromium` then `python tests/browser.py`. It simulates a stale cart by changing the browser price, checks that no order exists before reconfirmation, and verifies key persistence. It creates a disposable account and a demo order. Use an isolated test database.
 
-## High-effort council follow-up (V3)
+## Second council review (V3)
 
 Igris run a8ebcc24acc2412cabbb149476c5eb38 reviewed the same ten original V1 files as the earlier run. The log shows three answers, three peer reviews and Claude synthesis. Requested settings were opus, gpt-6.3-astra and gemini-4-neon-high at high effort. This was static review. Subsequent implementation and verification were separate.
 
