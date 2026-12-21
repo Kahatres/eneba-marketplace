@@ -24,6 +24,8 @@ services:
       DB_USER: marketplace
       DB_PASSWORD: ${DB_PASSWORD:?Set a database password}
       APP_ENV: production
+      TRUST_CADDY: "1"
+      APP_ORIGIN: https://${DOMAIN}
     depends_on:
       db:
         condition: service_healthy

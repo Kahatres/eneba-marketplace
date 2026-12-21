@@ -2,7 +2,10 @@
 require __DIR__ . "/db.php";
 $db = connect();
 $db->beginTransaction();
-$db->exec("CREATE TABLE IF NOT EXISTS products (
+$db->exec("CREATE TABLE IF NOT EXISTS request_limits (
+ bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS request_limits_expiry ON request_limits(expires);
+CREATE TABLE IF NOT EXISTS products (
  id INTEGER PRIMARY KEY, title TEXT NOT NULL, platform TEXT NOT NULL, region TEXT NOT NULL,
  genre TEXT NOT NULL, description TEXT NOT NULL, retail INTEGER NOT NULL, popularity INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sellers (id INTEGER PRIMARY KEY, name TEXT UNIQUE, rating INTEGER NOT NULL);

@@ -1,3 +1,7 @@
+body {
+  margin: 0;
+  background: #4618ac;
+}
 * {
   box-sizing: border-box;
 }

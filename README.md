@@ -64,9 +64,13 @@ For an enabled main-branch release, a separate job checks the archive checksum a
 
 The [operator guide](ops/DEPLOY.md) covers VPS setup, release verification, backups and manual rollback. The separate [Render Blueprint](render.yaml) supports the assignment's free-tier URL. Each deployment has its own database. Use test credentials only.
 
+## Security
+
+See [SECURITY.md](SECURITY.md) for rate limits, session rules, CI security checks, and the production roadmap. The SQLite job also runs npm audit and Semgrep. Both checks must pass before deployment.
+
 ## Boundaries and credits
 
-The scope is a demo. There is no live inventory, real payment provider, email verification, password reset, rate limiting, seller administration or refunds. Production would require these controls, distributed sessions, stronger abuse prevention and asset permissions. Artwork comes from Steam store assets, https://cdn.cloudflare.steamstatic.com/steam/apps/{appID}/library_600x900.jpg and https://cdn.cloudflare.steamstatic.com/steam/apps/{appID}/library_hero.jpg for the five featured games. Each numbered file uses its Steam app ID. Rights remain with their respective owners. Design reference https://www.eneba.com/. The brand mark is an approximation. Montserrat via Fontsource and Lucide icons are used. AI assisted with design, code, testing and documentation. See the accompanying conversation record.
+The scope is a demo. There is no live inventory, real payment provider, email verification, password reset, seller administration or refunds. Production would require these controls, distributed sessions, stronger abuse prevention and asset permissions. Artwork comes from Steam store assets, https://cdn.cloudflare.steamstatic.com/steam/apps/{appID}/library_600x900.jpg and https://cdn.cloudflare.steamstatic.com/steam/apps/{appID}/library_hero.jpg for the five featured games. Each numbered file uses its Steam app ID. Rights remain with their respective owners. Design reference https://www.eneba.com/. The brand mark is an approximation. Montserrat via Fontsource and Lucide icons are used. AI assisted with design, code, testing and documentation. See the accompanying conversation record.
 
 ## Review follow-up
 

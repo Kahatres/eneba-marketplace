@@ -1,0 +1,40 @@
+rules:
+  - id: php-dynamic-sql
+    languages: [php]
+    message: Use a fixed SQL statement and bind user values with PDO.
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: $DB->query($SQL, ...)
+          - pattern: $DB->exec($SQL)
+          - pattern: query($DB, $SQL, ...)
+      - pattern-not: $DB->query("...", ...)
+      - pattern-not: $DB->exec("...")
+      - pattern-not: query($DB, "...", ...)
+  - id: php-unsafe-execution
+    languages: [php]
+    message: Avoid executing dynamic code, system commands and serialized objects.
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: unserialize(...)
+      - pattern: shell_exec(...)
+      - pattern: system(...)
+      - pattern: passthru(...)
+  - id: browser-unsafe-sinks
+    languages: [typescript, javascript]
+    message: Use React text nodes and avoid executable strings.
+    severity: ERROR
+    pattern-either:
+      - pattern: $EL.innerHTML = $VALUE
+      - pattern: $EL.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: react-raw-html
+    languages: [generic]
+    paths:
+      include: ["*.tsx"]
+    message: Render text through JSX.
+    severity: ERROR
+    pattern: dangerouslySetInnerHTML

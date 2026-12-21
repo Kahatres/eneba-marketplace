@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . "/db.php";
 require __DIR__ . "/catalog.php";
+require __DIR__ . "/security.php";
 header("Content-Type: application/json");
 header("Cache-Control: no-store");
 function reply(mixed $value, int $status = 200): never
@@ -112,20 +113,35 @@ $sessionRoutes = [
 if (!in_array($path, $sessionRoutes[$method] ?? [], true)) {
     fail("Unknown route", 404);
 }
+$action = basename($path);
+if ($method === "POST") {
+    checkMutation($action);
+    if ($action !== "logout") {
+        throttle($db, $action, "ip", clientAddress(), $action === "register" ? 20 : 60);
+    }
+}
 session_start([
+    "gc_maxlifetime" => 1800,
+    "cookie_path" => "/",
+    "use_only_cookies" => true,
     "cookie_httponly" => true,
     "cookie_samesite" => "Lax",
     "use_strict_mode" => true,
     "cookie_secure" => getenv("APP_ENV") === "production",
 ]);
+if (expiredSession($_SESSION, time())) {
+    securityEvent("session_expired", $action);
+    endSession();
+    if ($path === "/api/me" || $path === "/api/logout") reply(null);
+    if (!in_array($action, ["login", "register"], true)) fail("Sign in to continue.", 401);
+    session_start();
+}
 $user = $_SESSION["user"] ?? null;
+if ($user) $_SESSION["last"] = time();
 if ($method === "GET" && $path === "/api/me") {
     reply($user["email"] ?? null);
 }
 if ($method === "POST") {
-    if (($_SERVER["HTTP_X_MARKET"] ?? "") !== "1") {
-        fail("Missing request header", 403);
-    }
     $input = json_decode(
         file_get_contents("php://input", false, null, 0, 8192),
         true,
@@ -134,7 +150,8 @@ if ($method === "POST") {
         fail("Invalid request");
     }
     if ($path === "/api/logout") {
-        session_destroy();
+        endSession();
+        securityEvent("logout", $action);
         reply(null);
     }
     if (in_array($path, ["/api/register", "/api/login"], true)) {
@@ -146,11 +163,13 @@ if ($method === "POST") {
         if (
             !filter_var($email, FILTER_VALIDATE_EMAIL) ||
             !is_string($pass) ||
+            str_contains($pass, "\0") ||
             strlen($pass) < 8 ||
             strlen($pass) > 72
         ) {
             fail("Use a valid email and a password of 8–72 bytes.");
         }
+        throttle($db, $action, "account", $email, $action === "register" ? 4 : 8);
         if ($path === "/api/register") {
             $id = bin2hex(random_bytes(16));
             $saved = query(
@@ -166,11 +185,14 @@ if ($method === "POST") {
                 $email,
             ])->fetch();
             if (!$row || !password_verify($pass, $row["password"])) {
+                securityEvent("login_failed", $action);
                 fail("Incorrect email or password.", 401);
             }
             $id = $row["id"];
         }
         session_regenerate_id(true);
+        $_SESSION["started"] = $_SESSION["last"] = time();
+        securityEvent("authenticated", $action);
         $_SESSION["user"] = compact("id", "email");
         reply($email);
     }
@@ -191,6 +213,7 @@ if ($path === "/api/orders" && $method === "GET") {
     );
 }
 if ($path === "/api/checkout" && $method === "POST") {
+    throttle($db, $action, "account", $user["id"], 20);
     // The session owns the order. The displayed account is a stale-page guard only.
     if (($input["expectedEmail"] ?? null) !== $user["email"]) {
         fail(
@@ -276,6 +299,7 @@ if ($path === "/api/checkout" && $method === "POST") {
             ]);
         }
         if ($total !== ($input["total"] ?? null)) {
+            securityEvent("price_conflict", $action);
             $db->rollBack();
             reply(
                 [
@@ -288,6 +312,7 @@ if ($path === "/api/checkout" && $method === "POST") {
         }
     }
     $db->commit();
+    securityEvent("checkout_confirmed", $action);
     reply(["id" => $order]);
 }
 fail("Unknown route", 404);

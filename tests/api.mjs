@@ -154,3 +154,57 @@ test("store query contract and seeded search examples", async () => {
     assert.deepEqual(await games("sort=" + sort), [...all].sort(compare));
   }
 });
+
+test("response headers, request origin and session cookie removal", async () => {
+  const base = "http://127.0.0.1:8080";
+  for (const path of ["/", "/api/me", "/missing"]) {
+    const headers = (await fetch(base + path)).headers;
+    const csp = headers.get("content-security-policy");
+    assert.match(csp, /script-src 'self'/);
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+  }
+  const logout = (headers) =>
+    fetch(base + "/api/logout", {
+      method: "POST",
+      headers,
+      body: "{}",
+    });
+  const valid = {
+    "Content-Type": "application/json",
+    "X-Market": "1",
+    Origin: base,
+  };
+  assert.equal((await logout({})).status, 403);
+  assert.equal(
+    (await logout({ ...valid, Origin: "https://other.invalid" })).status,
+    403,
+  );
+  assert.equal(
+    (await logout({ ...valid, "Sec-Fetch-Site": "cross-site" })).status,
+    403,
+  );
+  assert.equal(
+    (await logout({ ...valid, "Content-Type": "text/plain" })).status,
+    415,
+  );
+  const response = await logout(valid);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("set-cookie"), /Max-Age=0/i);
+});
+
+test("registration quota returns a bounded retry delay", async () => {
+  const email = randomUUID() + "@example.com";
+  const request = () =>
+    fetch("http://127.0.0.1:8080/api/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Market": "1" },
+      body: JSON.stringify({ email, password: randomUUID() }),
+    });
+  assert.equal((await request()).status, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await request()).status, 409);
+  const rejected = await request();
+  assert.equal(rejected.status, 429);
+  const seconds = Number(rejected.headers.get("retry-after"));
+  assert.ok(seconds > 0 && seconds <= 60);
+});

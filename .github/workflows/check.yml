@@ -26,6 +26,13 @@ jobs:
           php-version: '8.4'
           extensions: pdo_sqlite
           coverage: none
+      - name: Check npm lockfile for high or critical advisories
+        run: npm audit --audit-level=high
+      - name: Scan PHP and React with local Semgrep rules
+        run: |
+          python3 -m venv "$RUNNER_TEMP/scan"
+          "$RUNNER_TEMP/scan/bin/pip" install --quiet semgrep==1.190.0
+          "$RUNNER_TEMP/scan/bin/semgrep" scan --strict --error --metrics=off --disable-version-check --config .semgrep.yml api router.php src
       - name: Validate source and deployment configuration
         run: |
           for f in api/*.php router.php; do php -l "$f"; done
@@ -37,6 +44,7 @@ jobs:
       - name: Test REST API on SQLite
         run: |
           php api/setup.php
+          php tests/security.php
           php -S 127.0.0.1:8080 -t dist router.php &
           curl --retry 8 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8080/api/health
           npm test

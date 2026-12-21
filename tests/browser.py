@@ -24,6 +24,9 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.set_default_timeout(5000)
+    page.add_init_script("""window.addEventListener('securitypolicyviolation', event => {
+        document.documentElement.dataset.blocked = event.violatedDirective;
+    });""")
     for route, heading in [("/this-page-does-not-exist", "Page not found"),
                            ("/product/999999", "Product not found")]:
         assert page.goto(base + route).status == 404
@@ -32,6 +35,9 @@ with sync_playwright() as playwright:
         page.get_by_role("link", name="Back to store").click()
         page.locator(".card").first.wait_for()
     page.goto(base)
+    page.locator(".hero").wait_for()
+    assert page.locator("html").get_attribute("data-blocked") is None
+    assert "url(" in page.locator(".hero").evaluate("el => getComputedStyle(el).backgroundImage")
     for value in ["{bad", "null", "[{}]", "{}"]:
         page.evaluate("v => localStorage.setItem('cart', v)", value)
         page.goto(base + "/cart")
