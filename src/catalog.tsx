@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Game, Offer, Line, money, useData } from "./api";
+import { submitStore } from "./navigation";
 import { Save } from "./discovery";
 export function NotFound({ product = false }: { product?: boolean }) {
   const title = product ? "Product not found" : "Page not found";
@@ -36,7 +37,12 @@ export function NotFound({ product = false }: { product?: boolean }) {
 export function Loading({ error }: { error: string }) {
   return (
     <p role="status">
-      {error || "Loading…"} {error && <a href={location.href}>Try again</a>}
+      {error || "Loading…"}{" "}
+      {error && (
+        <a data-reload href={location.href}>
+          Try again
+        </a>
+      )}
     </p>
   );
 }
@@ -190,6 +196,10 @@ export function Store({ saved }: { saved?: number[] }) {
         <form
           className={expanded ? "filters expanded" : "filters"}
           id="filters"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitStore(event.currentTarget);
+          }}
         >
           <button
             className="toggle"

@@ -50,6 +50,8 @@ export async function api<T>(url: string, body?: object): Promise<T> {
   });
   if (response.status === 409 && data.prices)
     throw new PriceChange(data.error, data.prices);
+  if (response.status === 401 && (url === "orders" || url === "checkout"))
+    window.dispatchEvent(new Event("session-expired"));
   if (!response.ok) throw new HttpError(response.status, data.error);
   return data;
 }

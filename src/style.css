@@ -680,10 +680,7 @@ input[type="radio"]:checked {
     max-width: none;
   }
   nav .wrap {
-    gap: 20px;
     font-size: 13px;
-    overflow: auto;
-    scrollbar-width: none;
   }
   main.wrap {
     padding-top: 16px;
@@ -846,18 +843,26 @@ fieldset {
   .filters {
     align-items: center;
   }
-  nav .wrap a[href="/orders"] {
-    order: -1;
+  nav .wrap {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: auto;
+    gap: 0;
+    padding: 4px 0;
   }
   nav .wrap a {
-    flex-shrink: 0;
-  }
-  nav .wrap {
-    flex-wrap: wrap;
+    display: flex;
+    align-items: center;
     justify-content: center;
-    gap: 8px 16px;
-    height: auto;
-    padding-block: 10px;
+    min-height: 40px;
+    gap: 3px;
+  }
+  nav .wrap a[href="/orders"] {
+    grid-area: 1 / 3;
+    color: #ffda44;
+  }
+  nav .wrap a[href*="GLOBAL"] {
+    grid-area: 1 / 2;
   }
   .hero small {
     text-shadow: 0 1px 5px #1f0a4d;

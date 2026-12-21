@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { SearchBox, useSaved } from "./discovery";
 import {
   Heart,
@@ -11,14 +11,15 @@ import {
 } from "lucide-react";
 import { Home, Product, Store, Loading, NotFound } from "./catalog";
 import { Auth, Cart, Orders } from "./account";
-import { api, Line, useData } from "./api";
+import { api, Line } from "./api";
 import "@fontsource/montserrat/latin-500.css";
 import "@fontsource/montserrat/latin-700.css";
 import "@fontsource/montserrat/latin-800.css";
 import "./style.css";
 
-const path = location.pathname;
-import { loadCart, writeCart, withCartLock, notifySessionChange } from "./cart";
+import { SessionProvider, useSession } from "./session";
+import { navigate, useRoute } from "./navigation";
+import { loadCart, writeCart, withCartLock } from "./cart";
 const titles: Record<string, string> = {
   "/": "Marketplace",
   "/store": "Store",
@@ -29,15 +30,18 @@ const titles: Record<string, string> = {
   "/checkout": "Checkout",
   "/orders": "My orders",
 };
-document.title = (titles[path] || "Marketplace") + " • Eneba";
 
 function App() {
-  const { data: email, error } = useData<string | null>("me");
+  const route = useRoute();
+  const path = location.pathname;
+  const { email, error, update } = useSession();
+  useLayoutEffect(() => {
+    document.title = (titles[path] || "Marketplace") + " • Eneba";
+  }, [route]);
   const saved = useSaved();
   const [cart, set] = useState<Line[]>(loadCart);
   useEffect(() => {
     function sync(event: StorageEvent) {
-      if (event.key === "session-change") location.reload();
       if (event.key === "cart" || event.key === null) set(loadCart());
     }
     window.addEventListener("storage", sync);
@@ -96,7 +100,7 @@ function App() {
             <i />
             eneba
           </a>
-          <SearchBox />
+          <SearchBox key={route} />
           <span className="locale">
             <Globe2 size={17} /> English EU | EUR
           </span>
@@ -118,8 +122,8 @@ function App() {
                 onClick={async () => {
                   await api("logout", {});
                   await edit(() => []);
-                  notifySessionChange();
-                  location.replace("/");
+                  update(null);
+                  navigate("/", true);
                 }}
               >
                 Log out
@@ -150,7 +154,9 @@ function App() {
           </div>
         </nav>
       </header>
-      <main className="wrap">{page()}</main>
+      <main key={route} className="wrap">
+        {page()}
+      </main>
       <footer className="wrap">
         Unofficial internship project · Simulated orders only · No real keys or
         payments
@@ -161,4 +167,8 @@ function App() {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <SessionProvider>
+    <App />
+  </SessionProvider>,
+);

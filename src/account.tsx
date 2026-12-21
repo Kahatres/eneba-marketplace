@@ -1,10 +1,13 @@
-import { loadCart, writeCart, withCartLock, notifySessionChange } from "./cart";
+import { loadCart, writeCart, withCartLock } from "./cart";
+import { navigate } from "./navigation";
+import { useSession } from "./session";
 import { PriceChange } from "./api";
 import { useState } from "react";
 import { Trash2, Copy } from "lucide-react";
 import { api, Line, money, Receipt, useData } from "./api";
 import { Loading } from "./catalog";
 export function Auth({ next }: { next: string }) {
+  const { update } = useSession();
   const [register, toggle] = useState(location.pathname === "/register");
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -15,12 +18,12 @@ export function Auth({ next }: { next: string }) {
         e.preventDefault();
         wait(true);
         try {
-          await api(
+          const email = await api<string>(
             register ? "register" : "login",
             Object.fromEntries(new FormData(e.currentTarget)),
           );
-          notifySessionChange();
-          location.assign(next);
+          update(email);
+          navigate(next, true);
         } catch (e) {
           fail((e as Error).message);
           wait(false);
@@ -96,7 +99,8 @@ export function Cart({
               (line) => !cart.some((item) => item.id === line.id),
             ),
           );
-          location.replace("/orders?paid=" + order.id);
+          window.dispatchEvent(new StorageEvent("storage", { key: "cart" }));
+          navigate("/orders?paid=" + order.id, true);
         } catch (e) {
           if (
             e instanceof PriceChange &&

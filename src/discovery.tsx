@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Heart, Search } from "lucide-react";
+import { navigate, submitStore } from "./navigation";
 import { Game, money } from "./api";
 
 export function SearchBox() {
@@ -42,10 +43,10 @@ export function SearchBox() {
         if (!e.currentTarget.contains(e.relatedTarget)) show(false);
       }}
       onSubmit={(e) => {
-        if (open && games?.[active]) {
-          e.preventDefault();
-          location.assign("/product/" + games[active].id);
-        }
+        e.preventDefault();
+        show(false);
+        if (open && games?.[active]) navigate("/product/" + games[active].id);
+        else submitStore(e.currentTarget);
       }}
     >
       <button className="text" aria-label="Search">

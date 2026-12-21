@@ -1,6 +1,6 @@
 # Digital game marketplace
 
-Unofficial Eneba internship exercise. Browse 12 titles, compare three sellers per title and complete a simulated purchase. Prices, popularity, ratings and sellers are fixtures. No payment details are requested. Keys beginning with DEMO cannot be redeemed.
+Unofficial Eneba internship exercise. Browse 12 titles, compare three sellers per title and complete a simulated purchase. Prices, popularity, ratings and sellers are fixtures. Checkout uses a single **simulated payment** button. There is no card form, test card, payment gateway or card-decline simulation. Keys beginning with DEMO cannot be redeemed.
 
 [Live demo](https://eneba-marketplace-demo-46a3.onrender.com) · [Architecture decisions](DECISIONS.md) · [Running revision](https://eneba-marketplace-demo-46a3.onrender.com/api/health)
 
@@ -47,7 +47,7 @@ Type two or more characters for up to five suggestions. The client waits 220 ms 
 
 ## How it works
 
-The same origin serves a React + TypeScript build and a PHP JSON API. Page navigation uses normal links and query parameters so filtered pages can be shared. No cross-origin session setup is required.
+The same origin serves a React + TypeScript build and a PHP JSON API. Internal links, search and filters use the History API with shareable URLs. A React session provider reads /api/me once per full page load. Login and registration return the email directly. Logout clears the session state. Other tabs reload on authentication changes, and a 401 from orders or checkout returns the current tab to login. No cross-origin session setup is required.
 
 - GET /api/home assembles five featured slides from banners and offers, best sellers from a seeded popularity ranking and deals from current minimum prices. The frontend renders blocks in response order. These are separate database queries within one service. The popularity numbers are illustrative.
 - GET /api/store accepts q, platform, region, genre, max and sort. PHP ranks by relevance by default (empty or relevance), price (low/high) or title (title). Unsupported sort values return HTTP 400. A normalized exact match outranks a prefix, substring and approximate substring. Short queries below four characters require a literal match. A sliding window allows one edit at four to six characters and two thereafter. See api/catalog.php. This is a linear scan across products with multiple distance computations per title. At larger scale use indexed PostgreSQL trigram search, pagination and SQL filtering.
