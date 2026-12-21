@@ -19,6 +19,8 @@ Check Actions. CI runs without production credentials. Leave VPS_ENABLED unset u
 
 ## 2. VPS prerequisites
 
+Sections 2 to 4 describe fresh installations. For an existing installation, use its own working directory and release account. Never bootstrap over a running deployment.
+
 Use a dedicated fresh Ubuntu 24.04 x86-64 VPS with a public IPv4 address, 2 vCPU and 4 GB RAM. This workflow builds for amd64. Set an A record for a real subdomain pointing at the server and remove incorrect AAAA records. Use direct DNS during setup. Allow inbound TCP 80 and 443 for Caddy and SSH on TCP 22 for admin and deployment. Use key authentication. Do not publish the database port. Use the provider console to verify the server's SSH host key before the first SSH connection.
 
 Install [Docker Engine and Compose v2 from Docker's Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/). The bootstrap script expects docker compose, openssl, curl, python3, flock and ssh-keygen. On a fresh host verify that ports 80 and 443 are available. Do not use the script on an existing production server.
@@ -64,7 +66,7 @@ gh run list --limit 3
 
 The workflows deploy the application image only. For infrastructure changes, review and install updated scripts, Compose and Caddy configuration separately on the VPS before deploying. Reload Caddy for a changed Caddyfile. Do not rerun bootstrap or replace .env.
 
-## 4. Verify and recover
+## 4. Verify and recover a bootstrap installation
 
 ```powershell
 Invoke-RestMethod "https://$Domain/api/health"
@@ -106,4 +108,4 @@ Create a separate empty PostgreSQL database on Neon Free. In Render create a Blu
 pgsql:host=YOUR_HOST;port=5432;dbname=YOUR_DATABASE;sslmode=require
 ```
 
-The blueprint uses checksPass and /api/health. Render builds the Dockerfile independently and reports the default revision local unless overridden. Verify the public onrender.com URL after CI and check the purchase flow separately. Cold starts are possible. Accounts do not transfer between demo and VPS. Send the free URL as the requested demo, with the VPS link as an additional deployment. Supply the GitHub link and the complete required AI history separately.
+The blueprint uses checksPass and /api/health. Render builds the Dockerfile independently. The health endpoint reports RENDER_GIT_COMMIT, falling back to APP_REVISION and then local. Verify the public onrender.com URL after CI and check the purchase flow separately. Cold starts are possible. Accounts do not transfer between demo and VPS. Send the free URL as the requested demo, with the VPS link as an additional deployment. Supply the GitHub link and the complete required AI history separately.

@@ -2,7 +2,13 @@
 
 Unofficial Eneba internship exercise. Browse 12 titles, compare three sellers per title and complete a simulated purchase. Prices, popularity, ratings and sellers are fixtures. Checkout uses a single **simulated payment** button. There is no card form, test card, payment gateway or card-decline simulation. Keys beginning with DEMO cannot be redeemed.
 
-[Live demo](https://eneba-marketplace-demo-46a3.onrender.com) · [Architecture decisions](DECISIONS.md) · [Running revision](https://eneba-marketplace-demo-46a3.onrender.com/api/health)
+## Try the marketplace
+
+[Open the free-tier demo](https://eneba-marketplace-demo-46a3.onrender.com) · [Check its running commit](https://eneba-marketplace-demo-46a3.onrender.com/api/health)
+
+The free service may take a moment to wake up. You can browse as a guest. To try checkout, register with a disposable email address and a unique test password. Each deployment keeps its own accounts and orders.
+
+[Buyer walkthrough](#walkthrough) · [Architecture decisions](DECISIONS.md) · [CI and deployment runs](https://github.com/Kahatres/eneba-marketplace/actions/workflows/check.yml)
 
 ## Search checks
 
@@ -72,24 +78,22 @@ See [SECURITY.md](SECURITY.md) for rate limits, session rules, CI security check
 
 The scope is a demo. There is no live inventory, real payment provider, email verification, password reset, seller administration or refunds. Production would require these controls, distributed sessions, stronger abuse prevention and asset permissions. Artwork comes from Steam store assets, https://cdn.cloudflare.steamstatic.com/steam/apps/{appID}/library_600x900.jpg and https://cdn.cloudflare.steamstatic.com/steam/apps/{appID}/library_hero.jpg for the five featured games. Each numbered file uses its Steam app ID. Rights remain with their respective owners. Design reference https://www.eneba.com/. The brand mark is an approximation. Montserrat via Fontsource and Lucide icons are used. AI assisted with design, code, testing and documentation. See the accompanying conversation record.
 
-## Review follow-up
+## Testing and AI-assisted review
 
-The initial implementation was reviewed through Igris. Claude and Codex answered and peer-reviewed. In the first run the Gemini request failed before an answer. Claude synthesized the review. The log records requested models, not independently verified runtime versions.
+CI runs eight API tests against each database. Four Chromium scenarios cover checkout and price reconfirmation, cross-tab account changes, catalog discovery, and mobile navigation. To repeat the browser tests locally, start the app against an isolated seeded database, install Python and Playwright, then run the following commands. The tests create accounts and orders.
 
-The changed-cart replay test reproduced HTTP 200 on the initial implementation. The revised handler rejects it with HTTP 409 while preserving reordered retries. Comparing stored order items avoids a schema change. Invalid cart data falls back to an empty cart. Malformed filters and account inputs now return client errors. The review's possible missing background was already covered by index.html.
+```sh
+python -m pip install playwright==1.55.0
+python -m playwright install chromium
+python tests/browser.py
+```
 
-The optional mobile smoke test runs with Python and Playwright installed against a local seeded server. Run `python -m playwright install chromium` then `python tests/browser.py`. It simulates a stale cart by changing the browser price, checks that no order exists before reconfirmation, and verifies key persistence. It creates a disposable account and a demo order. Use an isolated test database.
+ChatGPT assisted with implementation, debugging, tests and documentation. Two Igris sessions reviewed the same ten files from the initial draft. Claude and Codex completed the first review after Gemini failed to respond. The second session recorded three responses, three peer reviews and a Claude synthesis. The later UI and deployment work fell outside those reviews. Conversation records are kept separate from the public repository.
 
-## Second council review (V3)
+| Finding | Change | Regression coverage |
+| --- | --- | --- |
+| An altered cart could replay an earlier receipt | Compare sorted offer IDs and the total before returning a stored receipt | [API tests](tests/api.mjs) cover equivalent retries and changed carts |
+| A tab could purchase under a different signed-in account | Check the displayed account against the server session and synchronize cart edits with Web Locks where available | [Browser tests](tests/browser.py) exercise two tabs and an account switch |
+| Multi-word searches missed common product labels | Match title terms with optional platform and key qualifiers | [API tests](tests/api.mjs) exercise all seeded labels and unrelated terms |
 
-Igris run a8ebcc24acc2412cabbb149476c5eb38 reviewed the same ten original V1 files as the earlier run. The log shows three answers, three peer reviews and Claude synthesis. Requested settings were opus, gpt-6.3-astra and gemini-4-neon-high at high effort. This was static review. Subsequent implementation and verification were separate.
-
-- The V2 baseline lost one of two additions from pre-opened tabs. Its stale checkout also placed an order under a switched session during a browser test. The new cart module reads the latest state for each edit and serializes edits and payments through Web Locks where supported. Other tabs update on storage changes. Browsers without Web Locks still use storage events and snapshot checks, but truly simultaneous edits can race. Cart state is local to the browser. The checkout account guard also covers session changes that generate no browser notification.
-- V2 returned no match for Elden Ring Steam Key and god war. Red redemption already worked. V3 keeps the original title ranking and adds a fallback for multiple terms that requires a title match and accepts platform and Key qualifiers. The API tests cover every seeded card label and negative cases.
-- Replay validation was already present in V2. The regression test still verifies changed contents are rejected and equivalent retries return the original order.
-
-Validation on local PHP with SQLite and PostgreSQL passed the three Node test groups and two Chromium workflows, including stale session rejection. Docker deployment and hosted browser testing remain separate checks. The attached council logs should be kept separate from this source distribution.
-
-## V4 review and testing
-
-The UI revision was developed in ChatGPT after the Igris reviews of V1. Those earlier reviews did not inspect this revision. The additional browser workflow exercises featured selection, saving and removing a game, keyboard search, mobile filters and ascending prices at 390 and 1380 px. API tests compare all featured prices and titles against the product endpoint. Local tests passed on SQLite and PostgreSQL. Re-run the setup script when upgrading an existing demo database to seed the new slides. Verify the Docker build and production HTTPS checkout separately before submission.
+Browsers without Web Locks still use storage events and snapshot checks. Simultaneous edits can race in those browsers.
